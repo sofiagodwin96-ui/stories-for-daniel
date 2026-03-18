@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users can read any profile, only edit their own
+    match /users/{uid} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Stories: anyone can read published stories
+    match /stories/{storyId} {
+      allow read: if resource.data.published == true || (request.auth != null && request.auth.uid == resource.data.authorId);
+      allow create: if request.auth != null;
+      allow update: if request.auth != null && (
+        request.auth.uid == resource.data.authorId ||
+        // Allow likes/comments count updates by any signed-in user
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount','likedBy','commentsCount','updatedAt'])
+      );
+      allow delete: if request.auth != null && request.auth.uid == resource.data.authorId;
+
+      // Chapters
+      match /chapters/{chapterId} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.authorId;
+      }
+
+      // Comments
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow delete: if request.auth != null && (
+          request.auth.uid == resource.data.authorId ||
+          request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.authorId
+        );
+      }
+
+      // Inline (paragraph) comments
+      match /inlineComments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow delete: if request.auth != null && request.auth.uid == resource.data.authorId;
+      }
+    }
+  }
+}
